@@ -72,6 +72,22 @@ export function defaultDay(date: string): CalendarChange {
 export const calendarDay = (diary: Diary, date: string) => diary.calendar[date] ?? defaultDay(date);
 export const schoolDates = (diary: Diary, month: string) => monthDates(month).filter(date => calendarDay(diary, date).kind === "school");
 
+export function schoolWeeks(dates: string[]) {
+  const weeks = new Map<string, string[]>();
+  for (const date of dates) {
+    const monday = dateAdd(date, -((weekday(date) + 6) % 7));
+    const days = weeks.get(monday) ?? [];
+    days.push(date);
+    weeks.set(monday, days);
+  }
+  return [...weeks.values()];
+}
+
+export const weekLabel = (dates: string[]) => dates.length === 1
+  ? shortDate(dates[0])
+  : `${shortDate(dates[0])} a ${shortDate(dates[dates.length - 1])}`;
+
+
 export function closeSchoolMonth(diary: Diary, lastSchoolDay: string) {
   const calendar = { ...diary.calendar };
   const month = lastSchoolDay.slice(0, 7);

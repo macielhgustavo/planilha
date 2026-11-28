@@ -10,8 +10,8 @@ import { downloadWorkbook } from "../lib/workbook";
 
 const navigation = [
   ["dashboard", "Visão geral", LayoutDashboard],
+  ["attendance", "Gerenciamento de frequência", ClipboardList],
   ["annual", "Visão anual", ChartNoAxesCombined],
-  ["attendance", "Frequência", ClipboardList],
   ["calendar", "Calendário letivo", CalendarDays],
   ["classes", "Turmas", UsersRound],
   ["reports", "Planilhas", FileSpreadsheet],
@@ -297,7 +297,7 @@ export function DiaryApp() {
         </div>}
         {page === "annual" && <AnnualView diary={diary} year={month.slice(0, 4)} setYear={year => selectMonth(`${year}-${month.slice(5)}`)} openMonth={period => { selectMonth(period); navigate("dashboard"); }}/> }
         {page === "dashboard" && <Dashboard month={month} diary={diary} openAttendance={() => navigate("attendance")} openClasses={() => navigate("classes")} openCalendar={() => navigate("calendar")} openAnnual={() => navigate("annual")}/>}
-        {page === "attendance" && <AttendanceView key={month} diary={diary} month={month} date={activeDate} setDate={setDate} initialClass={classId} dirty={dirty} confirmLeave={confirmLeave} save={save} busy={busy} openCalendar={() => navigate("calendar")} openClasses={() => navigate("classes")}/>}
+        {page === "attendance" && <AttendanceView key={`${month}/${classId ?? ""}`} diary={diary} month={month} date={activeDate} initialDay={date} setDate={setDate} initialClass={classId} dirty={dirty} confirmLeave={confirmLeave} save={save} busy={busy} openCalendar={() => navigate("calendar")} openClasses={() => navigate("classes")}/>}
         {page === "calendar" && <CalendarView diary={diary} month={month} pickDay={day => setDialog({ type: "date", date: day })} openAttendance={day => navigate("attendance", day)} openClosing={() => setDialog({ type: "month-end" })}/>}
         {page === "classes" && <ClassView diary={diary} month={month} openEditor={id => setDialog({ type: "class", id })} launch={id => navigate("attendance", undefined, id)}/>}
         {page === "reports" && <ReportsView diary={diary} month={month} demo={demo} openNew={() => setDialog({ type: "export", saved: true })} openImport={() => setDialog({ type: "import" })} openExport={format => setDialog({ type: "export", format })} edit={id => setDialog({ type: "export", id, saved: true })} download={download} save={save} busy={busy}/>}
@@ -319,7 +319,7 @@ export function DiaryApp() {
     {dialog?.type === "help" && <Modal title="Como usar o Diário Letivo" description="O mês escolhido no topo vale para todo o diário." close={close}>
       <div className="help-steps">
         <div><span><CalendarRange size={19}/></span><p><strong>Confira os dias de aula</strong><br/>Em Calendário letivo, toque em uma data para marcar feriado, recesso ou reposição.</p></div>
-        <div><span><ClipboardList size={19}/></span><p><strong>Preencha as faltas</strong><br/>Em Frequência, escolha o dia ou a turma. Digite zero se todos compareceram e salve.</p></div>
+        <div><span><ClipboardList size={19}/></span><p><strong>Preencha as faltas</strong><br/>Em Gerenciamento de frequência, escolha a turma ou o dia. Digite zero se todos compareceram e salve.</p></div>
         <div><span><FolderOpen size={19}/></span><p><strong>Crie ou baixe sua planilha</strong><br/>Em Planilhas, escolha as turmas e o formato. Você também pode importar uma planilha existente.</p></div>
       </div>
       <div className="modal-actions"><button className="button primary" onClick={close}>Entendi</button></div>

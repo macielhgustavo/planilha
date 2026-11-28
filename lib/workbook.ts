@@ -1,4 +1,4 @@
-import { activeClasses, calendarDay, classSize, classStats, dateAdd, defaultDay, kinds, monthDates, monthName, schoolDates, shortDate, weekday, type CalendarKind, type Diary, type SchoolClass } from "./school";
+import { activeClasses, calendarDay, classSize, classStats, defaultDay, kinds, monthDates, monthName, schoolDates, schoolWeeks, weekLabel, type CalendarKind, type Diary, type SchoolClass } from "./school";
 
 type Cell = { t: "n" | "s"; v: number | string; z?: string; f?: string };
 type Sheet = { [key: string]: unknown };
@@ -35,16 +35,17 @@ export function excelLibrary(): Promise<Excel> {
 
 const text = (value: string, formula?: string): Cell => ({ t: "s", v: value, f: formula });
 const number = (value: number, z?: string, formula?: string): Cell => ({ t: "n", v: value, z, f: formula });
-const ratio = (value: number | null, formula?: string) => value === null ? (formula ? text("", formula) : null) : number(value, "0.0%", formula);
+const ratio = (value: number | null, formula?: string): Cell | null => value === null
+  ? (formula ? { ...text("", formula), z: "0.0%" } : null)
+  : number(value, "0.0%", formula);
 const serialDate = (date: string) => number(Date.parse(`${date}T00:00:00Z`) / 86_400_000 + 25569, "dd/mm/yyyy");
 const normalized = (value: unknown) => String(value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
-const dateWeek = (date: string) => dateAdd(date, -((weekday(date) + 6) % 7));
 
 export function makeWorkbook(excel: Excel, diary: Diary, month: string, ids: string[], formulas = true) {
   const classes = activeClasses(diary, month).filter(turma => ids.includes(turma.id));
   const dates = schoolDates(diary, month);
-  const weeks = [...new Set(dates.map(dateWeek))].map(key => dates.filter(date => dateWeek(date) === key));
-  const labels = weeks.map(days => `${shortDate(days[0])} a ${shortDate(days[days.length - 1])}`);
+  const weeks = schoolWeeks(dates);
+  const labels = weeks.map(weekLabel);
   const lastRow = dates.length + 2;
   const book = excel.utils.book_new();
 
@@ -86,8 +87,8 @@ export function makeWorkbook(excel: Excel, diary: Diary, month: string, ids: str
         number(current.absences, undefined, formula(`${sheet}H4`)),
         number(current.count, undefined, formula(`${sheet}H5`)),
         current.average === null && !formulas ? null : current.average === null
-          ? text("", formula(`IF(C${row}="","",RANK(C${row},$C$3:$C$${classes.length + 2},0))`))
-          : number(other.length + 1, undefined, formula(`IF(C${row}="","",RANK(C${row},$C$3:$C$${classes.length + 2},0))`)),
+          ? text("", formula(`IF(ISNUMBER(C${row}),RANK(C${row},$C$3:$C$${classes.length + 2},0),"")`))
+          : number(other.length + 1, undefined, formula(`IF(ISNUMBER(C${row}),RANK(C${row},$C$3:$C$${classes.length + 2},0),"")`)),
         ...weeks.map((days, index) => ratio(classStats(diary, turma, days).average, formula(`IF(ISNUMBER(${sheet}H${index + 8}),${sheet}H${index + 8},"")`))),
       ];
     }),
@@ -125,7 +126,7 @@ export function makeWorkbook(excel: Excel, diary: Diary, month: string, ids: str
       const attendance = entry ? (entry[0] - entry[1]) / entry[0] : null;
       data.push([
         date ? serialDate(date) : null, date ? turma.name : null, date ? entry?.[0] ?? classSize(turma, month) : null,
-        entry?.[1] ?? null, date ? ratio(attendance, formulas ? `IF(OR(C${row}=0,D${row}=""),"",(C${row}-D${row})/C${row})` : undefined) : null,
+        entry?.[1] ?? null, date ? ratio(attendance, formulas ? `IF(AND(ISNUMBER(D${row}),C${row}>0),(C${row}-D${row})/C${row},"")` : undefined) : null,
         null, ...(summary[i] ?? []),
       ]);
     }

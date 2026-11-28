@@ -268,3 +268,12 @@ input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:var(--primary
 .month-link{border:0;background:transparent;color:var(--primary-dark);font:inherit;padding:3px 0;text-decoration:underline;text-underline-offset:3px}
 .calendar-day.vacation,.event-date.vacation,.calendar-legend i.vacation{background:#efebff;color:#5041a0}
 @media(max-width:465px){.login-panel{padding:22px}.annual-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.annual-metrics .metric:last-child{grid-column:1/-1}}
+
+.attendance-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:13px 18px 0}
+.attendance-summary>div{display:grid;gap:4px;padding:9px 12px;border-radius:9px;background:#f5f5fc;color:#343c57}
+.attendance-summary span,.attendance-summary small{font-size:.81rem;font-weight:750}
+.attendance-summary strong{font-size:1.32rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.attendance-actions{border-top:0;border-bottom:1px solid var(--border)}
+.attendance-table input[aria-invalid=true]{border-color:#d15166}
+.attendance-weeks{margin-top:15px}
+@media(max-width:465px){.attendance-summary{padding:10px 10px 0;gap:5px}.attendance-summary>div{padding:7px}.attendance-summary span,.attendance-summary small{font-size:.73rem}}

@@ -2,7 +2,7 @@
 
 import { CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Download, FileSpreadsheet, FolderOpen, GraduationCap, Info, Pencil, Plus, Search, Trash2, Upload, UsersRound } from "lucide-react";
 import { useState, type FormEvent, type RefObject } from "react";
-import { activeClasses, band, calendarDay, classSize, closeSchoolMonth, dateAdd, defaultDay, kinds, monthDates, monthName, moveMonth, percent, schoolDates, shortDate, weekday, weekdays, type CalendarKind, type Diary, type SavedReport } from "../lib/school";
+import { activeClasses, band, calendarDay, classSize, closeSchoolMonth, dateAdd, defaultDay, kinds, monthDates, monthName, moveMonth, percent, schoolDates, schoolWeeks, shortDate, summarize, weekLabel, weekday, weekdays, type Attendance, type CalendarKind, type Diary, type SavedReport } from "../lib/school";
 import { excelLibrary, importToDiary, parseWorkbook, type Imported } from "../lib/workbook";
 import { Modal, type SaveDiary } from "./diary-app";
 
@@ -11,13 +11,13 @@ const longDate = (date: string) => `${weekdays[weekday(date)]}, ${shortDate(date
 const normalize = (text: string) => text.trim().toLocaleLowerCase("pt-BR");
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-export function AttendanceView({ diary, month, date, setDate, initialClass, dirty, confirmLeave, save, busy, openCalendar, openClasses }: {
-  diary: Diary; month: string; date?: string; setDate: (date: string) => void; initialClass?: string; dirty: RefObject<boolean>;
+export function AttendanceView({ diary, month, date, setDate, initialClass, initialDay, dirty, confirmLeave, save, busy, openCalendar, openClasses }: {
+  diary: Diary; month: string; date?: string; setDate: (date: string) => void; initialClass?: string; initialDay?: string; dirty: RefObject<boolean>;
   confirmLeave: () => boolean; save: SaveDiary; busy: boolean; openCalendar: () => void; openClasses: () => void;
 }) {
   const classes = activeClasses(diary, month);
   const dates = schoolDates(diary, month);
-  const [mode, setMode] = useState<"date" | "class">(initialClass ? "class" : "date");
+  const [mode, setMode] = useState<"date" | "class">(initialDay && !initialClass ? "date" : "class");
   const [currentClass, setCurrentClass] = useState(initialClass ?? classes[0]?.id ?? "");
   const [draft, setDraft] = useState<Record<string, string>>({});
   const turma = classes.find(item => item.id === currentClass) ?? classes[0];
@@ -28,11 +28,19 @@ export function AttendanceView({ diary, month, date, setDate, initialClass, dirt
     const key = `${item.date}/${item.turma.id}`;
     const value = draft[key] ?? (old ? String(old[1]) : "");
     const total = old?.[0] ?? classSize(item.turma, month);
-    return { ...item, key, old, value, total };
+    const absent = Number(value);
+    const entry: Attendance | null = value !== "" && Number.isInteger(absent) && absent >= 0 && absent <= total && total > 0
+      ? [total, absent] : null;
+    return { ...item, key, old, value, total, entry };
   });
   const changed = rows.filter(row => row.value !== (row.old ? String(row.old[1]) : ""));
-  const filled = rows.filter(row => row.value !== "").length;
-  const pending = rows.length - filled;
+  const records = rows.flatMap(row => row.entry ? [row.entry] : []);
+  const stats = summarize(records);
+  const filled = stats.count;
+  const pending = rows.filter(row => row.value === "").length;
+  const invalid = rows.some(row => row.value !== "" && !row.entry);
+  const weeks = mode === "class" ? schoolWeeks(dates) : [];
+  const presence = mode === "class" ? stats.average : stats.rate;
 
   function select(action: () => void) {
     if (!confirmLeave()) return;
@@ -49,7 +57,7 @@ export function AttendanceView({ diary, month, date, setDate, initialClass, dirt
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!changed.length) return;
+    if (!changed.length || invalid || busy) return;
     if (changed.some(row => row.value === "" && row.old) && !window.confirm("Excluir os lançamentos que ficaram em branco? Essas linhas voltarão a ficar pendentes.")) return;
     const next = structuredClone(diary);
     for (const row of changed) {
@@ -61,14 +69,18 @@ export function AttendanceView({ diary, month, date, setDate, initialClass, dirt
         }
       } else {
         const records = next.attendance[row.date] ??= {};
-        records[row.turma.id] = [row.total, Number(row.value)];
+        if (row.entry) records[row.turma.id] = row.entry;
       }
     }
-    if (await save(next, "Lançamentos de frequência salvos.")) { dirty.current = false; setDraft({}); }
+    if (await save(next, "Lançamentos de frequência salvos.")) {
+      if (mode === "date" && date) setDate(date);
+      dirty.current = false;
+      setDraft({});
+    }
   }
 
   return <>
-    <PageHeading title="Lançar frequência" description="Preencha quantos alunos faltaram e salve os lançamentos."/>
+    <PageHeading title="Gerenciamento de frequência" description="Registre as faltas e acompanhe os resultados direto no diário."/>
     {!classes.length || !dates.length ? <section className="surface empty-box"><ClipboardList size={33}/><h2>{classes.length ? "Este mês está sem dias de aula" : "Cadastre a primeira turma"}</h2><p>{classes.length ? "Marque um dia letivo no calendário para começar." : "Adicione o nome e a quantidade de alunos para lançar a frequência."}</p><button className="button primary" onClick={classes.length ? openCalendar : openClasses}>{classes.length ? "Abrir calendário" : "Abrir turmas"}</button></section> :
       <section className="surface table-card">
         <div className="work-control">
@@ -79,21 +91,32 @@ export function AttendanceView({ diary, month, date, setDate, initialClass, dirt
             <button type="button" className="icon-button" aria-label="Próximo dia letivo" disabled={!date || dates.indexOf(date) >= dates.length - 1} onClick={() => select(() => setDate(dates[dates.indexOf(date!) + 1]))}><ChevronRight size={19}/></button>
           </div> : <select aria-label="Turma" value={turma?.id} onChange={event => select(() => setCurrentClass(event.target.value))}>{classes.map(item => <option key={item.id} value={item.id}>Turma {item.name}</option>)}</select>}
         </div>
-        <div className="inline-note attendance-note"><Info size={18}/><span>Digite <strong>0</strong> se todos compareceram. Campo em branco fica pendente.</span></div>
+        <div className="attendance-summary" aria-label="Resumo dos lançamentos" aria-live="polite">
+          <div><span>{mode === "class" ? "Presença média no mês" : "Presença no dia"}</span><strong>{percent(presence)}</strong></div>
+          <div><span>Total de faltas</span><strong>{stats.absences}</strong></div>
+          <div><span>{mode === "class" ? "Dias lançados" : "Turmas lançadas"}</span><strong>{filled} <small>de {rows.length}</small></strong></div>
+        </div>
+        <div className="inline-note attendance-note"><Info size={18}/><span>Preencha a coluna <strong>Faltas</strong>. Digite <strong>0</strong> se todos compareceram. Campo em branco fica pendente.</span></div>
         <form onSubmit={submit}>
+          <div className="table-actions attendance-actions"><span>{changed.length ? "Alterações a salvar" : "Frequência atualizada"}</span><div>
+            <button className="button secondary" type="button" disabled={!pending || busy} onClick={() => update(Object.fromEntries(rows.filter(row => row.value === "").map(row => [row.key, "0"])))}>Zerar pendentes</button>
+            <button className="button primary" disabled={!changed.length || invalid || busy} type="submit"><Check size={17}/> {busy ? "Salvando…" : "Salvar frequência"}</button>
+          </div></div>
           <div className="table-scroll"><table className="attendance-table"><thead><tr><th scope="col">{mode === "date" ? "Turma" : "Data"}</th><th scope="col">Alunos</th><th scope="col">Faltas</th><th scope="col">Presença</th></tr></thead>
           <tbody>{rows.map(row => {
-            const absent = Number(row.value);
-            const valid = row.value !== "" && Number.isInteger(absent) && absent >= 0 && absent <= row.total;
-            const rate = valid ? (row.total - absent) / row.total : null;
-            return <tr key={row.key}><th scope="row">{mode === "date" && <span className="class-mark">{row.turma.name.slice(0, 4)}</span>} {row.label}</th><td>{row.total}</td><td><input type="number" inputMode="numeric" min="0" max={row.total} step="1" placeholder="—" aria-label={`Faltas · ${row.label}`} value={row.value} onChange={event => update({ [row.key]: event.target.value })}/></td><td>{rate === null ? <span className="badge">Pendente</span> : <span className={`badge ${band(rate)}`}>{percent(rate)}</span>}</td></tr>;
+            const rate = row.entry ? (row.entry[0] - row.entry[1]) / row.entry[0] : null;
+            return <tr key={row.key}><th scope="row">{row.label}</th><td>{row.total}</td><td><input type="number" inputMode="numeric" min="0" max={row.total} step="1" placeholder="—" aria-label={`Faltas · ${row.label}`} aria-invalid={row.value !== "" && !row.entry} value={row.value} onChange={event => update({ [row.key]: event.target.value })}/></td><td>{rate === null ? row.value === "" ? <span className="badge">Pendente</span> : <span className="badge low">Valor inválido</span> : <span className={`badge ${band(rate)}`}>{percent(rate)}</span>}</td></tr>;
           })}</tbody></table></div>
-          <div className="table-actions"><span>{filled} de {rows.length} preenchidos</span><div>
-            <button className="button secondary" type="button" disabled={!pending || busy} onClick={() => update(Object.fromEntries(rows.filter(row => row.value === "").map(row => [row.key, "0"])))}>Zerar pendentes</button>
-            <button className="button primary" disabled={!changed.length || busy} type="submit"><Check size={17}/> {busy ? "Salvando…" : "Salvar lançamentos"}</button>
-          </div></div>
         </form>
       </section>}
+    {weeks.length > 0 && classes.length > 0 && <section className="surface table-card attendance-weeks">
+      <div className="card-head"><div><h2>Resumo semanal</h2><p>Totais da turma {turma?.name} no mês selecionado.</p></div></div>
+      <div className="table-scroll"><table><thead><tr><th scope="col">Semana</th><th scope="col">Presença média</th><th scope="col">Faltas</th><th scope="col">Dias lançados</th></tr></thead>
+      <tbody>{weeks.map(days => {
+        const week = summarize(rows.flatMap(row => row.entry && days.includes(row.date) ? [row.entry] : []));
+        return <tr key={days[0]}><th scope="row">{weekLabel(days)}</th><td>{percent(week.average)}</td><td>{week.count ? week.absences : "—"}</td><td>{week.count} de {days.length}</td></tr>;
+      })}</tbody></table></div>
+    </section>}
   </>;
 }
 
@@ -310,14 +333,14 @@ export function ReportsView({ diary, month, demo, openNew, openImport, openExpor
     if (await save(next, "Planilha excluída. Os lançamentos continuam no diário.")) setDeleteId(null);
   }
   return <>
-    <PageHeading title="Planilhas de frequência" description="Crie, edite e baixe planilhas com os dados do diário.">
+    <PageHeading title="Planilhas de frequência" description="Exporte os lançamentos do diário ou importe registros de um arquivo existente.">
       <button className="button secondary" onClick={openImport}><Upload size={17}/> Importar planilha</button>
       <button className="button primary" onClick={openNew}><Plus size={18}/> Criar planilha</button>
     </PageHeading>
-    <section className="surface export-panel"><span className="export-icon"><FileSpreadsheet size={25}/></span><div><h2>Exportação rápida</h2><p>Baixe {monthName(month).toLowerCase()} com uma aba por turma, calendário e ranking.</p></div><div className="export-buttons"><button className="button secondary" onClick={() => openExport("xls")}><Download size={16}/> Baixar .xls</button><button className="button secondary" onClick={() => openExport("xlsx")}><Download size={16}/> Baixar .xlsx</button></div></section>
+    <section className="surface export-panel"><span className="export-icon"><FileSpreadsheet size={25}/></span><div><h2>Exportação rápida</h2><p>Baixe {monthName(month).toLowerCase()} com uma aba por turma, calendário e ranking.</p></div><div className="export-buttons"><button className="button primary" onClick={() => openExport("xlsx")}><Download size={16}/> Excel editável (.xlsx)</button><button className="button secondary" onClick={() => openExport("xls")}>Cópia .xls</button></div></section>
     <section className="surface table-card saved-reports">
       <div className="card-head"><div><h2>Planilhas salvas</h2><p>Use uma planilha salva para baixar a versão atualizada sempre que precisar.</p></div></div>
-      {reports.length ? <div className="table-scroll"><table><thead><tr><th scope="col">Nome</th><th scope="col">Mês de referência</th><th scope="col">Formato</th><th scope="col">Ações</th></tr></thead><tbody>{reports.map(report => <tr key={report.id}><th scope="row">{report.name}</th><td>{monthName(report.month)}</td><td><span className="badge">.{report.format}</span></td><td><div className="row-actions"><button className="button plain compact" onClick={() => void download(report)} disabled={busy}><Download size={16}/> Baixar</button><button className="button plain compact" onClick={() => edit(report.id)}><Pencil size={16}/> Editar</button><button className="button plain compact destructive" onClick={() => setDeleteId(report.id)}><Trash2 size={16}/> Excluir</button></div></td></tr>)}</tbody></table></div> :
+      {reports.length ? <div className="table-scroll"><table><thead><tr><th scope="col">Nome</th><th scope="col">Mês de referência</th><th scope="col">Formato</th><th scope="col">Ações</th></tr></thead><tbody>{reports.map(report => <tr key={report.id}><th scope="row">{report.name}</th><td>{monthName(report.month)}</td><td><span className="badge">{report.format === "xlsx" ? ".xlsx editável" : ".xls consulta"}</span></td><td><div className="row-actions"><button className="button plain compact" onClick={() => void download(report)} disabled={busy}><Download size={16}/> {report.format === "xlsx" ? "Baixar .xlsx" : "Baixar .xls"}</button>{report.format === "xls" && <button className="button plain compact" onClick={() => void download({ ...report, format: "xlsx" })} disabled={busy}>Baixar editável</button>}<button className="button plain compact" onClick={() => edit(report.id)}><Pencil size={16}/> Editar</button><button className="button plain compact destructive" onClick={() => setDeleteId(report.id)}><Trash2 size={16}/> Excluir</button></div></td></tr>)}</tbody></table></div> :
       <div className="visual-empty"><FolderOpen size={30}/><p>{demo ? "Crie uma planilha para experimentar como funciona." : "Você ainda não tem planilhas salvas."}</p></div>}
     </section>
     {current && <Modal title="Excluir planilha?" description={`“${current.name}” sairá da lista de planilhas salvas. Os registros de frequência continuam no diário.`} close={() => { if (!busy) setDeleteId(null); }}><div className="modal-actions"><button className="button secondary" onClick={() => setDeleteId(null)} disabled={busy}>Cancelar</button><button className="button danger" onClick={confirmDelete} disabled={busy}>Excluir planilha</button></div></Modal>}
@@ -330,7 +353,7 @@ export function ExportEditor({ diary, month, id, format, saved, demo, close, don
   const original = diary.reports.find(report => report.id === id);
   const [period, setPeriod] = useState(original?.month ?? month);
   const [name, setName] = useState(original?.name ?? `Frequência - ${monthName(month)}`);
-  const [type, setType] = useState(original?.format ?? format ?? "xls");
+  const [type, setType] = useState(original?.format ?? format ?? "xlsx");
   const [selected, setSelected] = useState(original?.classes ?? activeClasses(diary, month).map(turma => turma.id));
   const classes = period ? activeClasses(diary, period) : [];
   const chosen = classes.filter(turma => selected.includes(turma.id)).map(turma => turma.id);
@@ -346,11 +369,11 @@ export function ExportEditor({ diary, month, id, format, saved, demo, close, don
     <form onSubmit={submit}>
       {saved && <label>Nome da planilha<input name="name" required maxLength={80} value={name} onChange={event => setName(event.target.value)}/></label>}
       <div className="form-grid"><label>Mês de referência<input type="month" min="2000-01" max="2100-12" required value={period} onChange={event => { const newPeriod = event.target.value; setPeriod(newPeriod); setSelected(activeClasses(diary, newPeriod).map(turma => turma.id)); }}/></label>
-        <label>Formato<select value={type} onChange={event => setType(event.target.value as "xls" | "xlsx")}><option value="xls">Excel 97–2003 (.xls)</option><option value="xlsx">Excel atual (.xlsx)</option></select></label></div>
+        <label>Formato<select value={type} onChange={event => setType(event.target.value as "xls" | "xlsx")}><option value="xlsx">Excel editável (.xlsx)</option><option value="xls">Cópia de consulta (.xls)</option></select></label></div>
       <fieldset className="class-selector"><legend>Turmas da planilha</legend>
         {classes.length ? <><label className="check-label select-all"><input type="checkbox" checked={chosen.length === classes.length} onChange={event => setSelected(event.target.checked ? classes.map(turma => turma.id) : [])}/> Selecionar todas</label><div className="class-options">{classes.map(turma => <label key={turma.id} className="check-label"><input type="checkbox" checked={chosen.includes(turma.id)} onChange={event => setSelected(event.target.checked ? [...chosen, turma.id] : chosen.filter(value => value !== turma.id))}/> {turma.name}</label>)}</div></> : <p className="body-copy">Cadastre uma turma ou escolha um mês com turmas ativas.</p>}
       </fieldset>
-      <p className="field-note">{type === "xls" ? "O .xls baixa os totais já calculados." : "O .xlsx inclui fórmulas para recalcular os totais no Excel."}</p>
+      <p className="field-note">{type === "xls" ? "A cópia .xls inclui os valores salvos no site na hora da exportação. Para recalcular ao preencher no Excel, escolha .xlsx." : "A presença, as faltas, o resumo semanal e o ranking recalculam ao editar a coluna Faltas no Excel."}</p>
       <div className="modal-actions"><button className="button secondary" type="button" onClick={close}>Cancelar</button><button className="button primary" type="submit" disabled={busy || !chosen.length}>{saved ? <Check size={17}/> : <Download size={17}/>} {saved ? "Salvar planilha" : "Baixar planilha"}</button></div>
     </form>
   </Modal>;
