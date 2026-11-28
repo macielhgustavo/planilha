@@ -169,7 +169,7 @@ export function SchoolMonthClosing({ diary, month, close, done, save, busy }: { 
 
   return <Modal title="Definir último dia de aula" description={`Escolha a data final das aulas em ${monthName(month).toLowerCase()}. Os dias seguintes do mês serão marcados como férias, com os feriados mantidos.`} close={close}>
     <form onSubmit={submit}>
-      <label>Último dia de aula<input type="date" required min={dates[0]} max={last} value={date} onChange={event => setDate(event.target.value)}/></label>
+      <label>Último dia de aula<select value={date} onChange={event => setDate(event.target.value)}>{dates.map(day => <option key={day} value={day}>{longDate(day)}</option>)}</select></label>
       {updated && <p className="body-copy">{vacationDays > 0 ? `${vacationDays} dias de férias até ${shortDate(last)}.` : "Nenhum dia de férias após a data selecionada."}</p>}
       {affected > 0 && <div className="inline-note"><Info size={17}/><span>{affected} lançamentos serão preservados e sairão dos cálculos enquanto as datas estiverem sem aula.</span></div>}
       <div className="modal-actions"><button type="button" className="button secondary" onClick={close}>Cancelar</button><button type="submit" className="button primary" disabled={busy || !updated}>Salvar calendário</button></div>
