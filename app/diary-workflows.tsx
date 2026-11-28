@@ -1,75 +1,78 @@
 "use client";
 
-import { CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Download, FileSpreadsheet, FolderOpen, GraduationCap, Info, Pencil, Plus, Search, Trash2, Upload, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Download, FileSpreadsheet, FolderOpen, GraduationCap, Info, Pencil, Plus, Search, Table2, Trash2, Upload, UsersRound } from "lucide-react";
 import { useState, type FormEvent, type RefObject } from "react";
 import { activeClasses, band, calendarDay, classSize, closeSchoolMonth, dateAdd, defaultDay, kinds, monthDates, monthName, moveMonth, percent, schoolDates, schoolWeeks, shortDate, summarize, weekLabel, weekday, weekdays, type Attendance, type CalendarKind, type Diary, type SavedReport } from "../lib/school";
 import { excelLibrary, importToDiary, parseWorkbook, type Imported } from "../lib/workbook";
 import { Modal, type SaveDiary } from "./diary-app";
+import { AttendanceGrid, type AttendanceCell } from "./attendance-grid";
 
 const holidaySource = "https://pontagrossa.oxy.elotech.com.br/ged-api/api/file/get-file-content?key=oxy_diario_oficial%2Fdiario-oficial-ordinaria-4468-01-30-2026-18%3A27%3A22_signed";
 const longDate = (date: string) => `${weekdays[weekday(date)]}, ${shortDate(date)}`;
 const normalize = (text: string) => text.trim().toLocaleLowerCase("pt-BR");
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
-export function AttendanceView({ diary, month, date, setDate, initialClass, initialDay, dirty, confirmLeave, save, busy, openCalendar, openClasses }: {
+export function AttendanceView({ diary, month, date, setDate, initialClass, initialDay, dirty, save, busy, openCalendar, openClasses }: {
   diary: Diary; month: string; date?: string; setDate: (date: string) => void; initialClass?: string; initialDay?: string; dirty: RefObject<boolean>;
-  confirmLeave: () => boolean; save: SaveDiary; busy: boolean; openCalendar: () => void; openClasses: () => void;
+  save: SaveDiary; busy: boolean; openCalendar: () => void; openClasses: () => void;
 }) {
   const classes = activeClasses(diary, month);
   const dates = schoolDates(diary, month);
-  const [mode, setMode] = useState<"date" | "class">(initialDay && !initialClass ? "date" : "class");
+  const [mode, setMode] = useState<"grid" | "date" | "class">(initialClass ? "class" : initialDay ? "date" : "grid");
   const [currentClass, setCurrentClass] = useState(initialClass ?? classes[0]?.id ?? "");
   const [draft, setDraft] = useState<Record<string, string>>({});
   const turma = classes.find(item => item.id === currentClass) ?? classes[0];
-  const entries = mode === "date" && date ? classes.map(item => ({ date, turma: item, label: item.name })) :
-    mode === "class" && turma ? dates.map(day => ({ date: day, turma, label: longDate(day) })) : [];
-  const rows = entries.map(item => {
-    const old = diary.attendance[item.date]?.[item.turma.id];
-    const key = `${item.date}/${item.turma.id}`;
-    const value = draft[key] ?? (old ? String(old[1]) : "");
-    const total = old?.[0] ?? classSize(item.turma, month);
-    const absent = Number(value);
-    const entry: Attendance | null = value !== "" && Number.isInteger(absent) && absent >= 0 && absent <= total && total > 0
-      ? [total, absent] : null;
-    return { ...item, key, old, value, total, entry };
-  });
-  const changed = rows.filter(row => row.value !== (row.old ? String(row.old[1]) : ""));
-  const records = rows.flatMap(row => row.entry ? [row.entry] : []);
-  const stats = summarize(records);
-  const filled = stats.count;
-  const pending = rows.filter(row => row.value === "").length;
-  const invalid = rows.some(row => row.value !== "" && !row.entry);
-  const weeks = mode === "class" ? schoolWeeks(dates) : [];
-  const presence = mode === "class" ? stats.average : stats.rate;
-
-  function select(action: () => void) {
-    if (!confirmLeave()) return;
-    dirty.current = false;
-    setDraft({});
-    action();
+  const cells = new Map<string, AttendanceCell>();
+  for (const item of classes) {
+    const roster = classSize(item, month);
+    for (const day of dates) {
+      const old = diary.attendance[day]?.[item.id];
+      const key = `${day}/${item.id}`;
+      const value = draft[key] ?? (old ? String(old[1]) : "");
+      const total = old?.[0] ?? roster;
+      const absent = Number(value);
+      const entry: Attendance | null = /^\d+$/.test(value) && absent <= total && total > 0 ? [total, absent] : null;
+      cells.set(key, { key, date: day, turma: item, old, value, total, entry });
+    }
   }
+  const all = [...cells.values()];
+  const visible = all.filter(cell => mode === "grid" || (mode === "date" ? cell.date === date : cell.turma.id === turma?.id));
+  const changed = all.filter(cell => cell.value !== (cell.old ? String(cell.old[1]) : ""));
+  const invalid = changed.some(cell => cell.value !== "" && !cell.entry);
+  const pending = visible.filter(cell => cell.value === "");
+  const stats = summarize(visible.flatMap(cell => cell.entry ? [cell.entry] : []));
+  const weeks = mode === "class" ? schoolWeeks(dates) : [];
+  const modes = [
+    { key: "grid", label: "Grade mensal", Icon: Table2 },
+    { key: "date", label: "Por dia", Icon: CalendarDays },
+    { key: "class", label: "Por turma", Icon: UsersRound },
+  ] as const;
 
   function update(values: Record<string, string>) {
-    const next = { ...draft, ...values };
-    dirty.current = rows.some(row => (next[row.key] ?? row.value) !== (row.old ? String(row.old[1]) : ""));
+    const next = { ...draft };
+    for (const [key, value] of Object.entries(values)) {
+      const old = cells.get(key)?.old;
+      if (value === (old ? String(old[1]) : "")) delete next[key];
+      else next[key] = value;
+    }
+    dirty.current = Object.keys(next).length > 0;
     setDraft(next);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!changed.length || invalid || busy) return;
-    if (changed.some(row => row.value === "" && row.old) && !window.confirm("Excluir os lançamentos que ficaram em branco? Essas linhas voltarão a ficar pendentes.")) return;
+    if (changed.some(cell => cell.value === "" && cell.old) && !window.confirm("Limpar os lançamentos que ficaram em branco? Essas células voltarão a ficar pendentes.")) return;
     const next = structuredClone(diary);
-    for (const row of changed) {
-      if (row.value === "") {
-        const records = next.attendance[row.date];
-        if (records) {
-          delete records[row.turma.id];
-          if (!Object.keys(records).length) delete next.attendance[row.date];
-        }
+    for (const cell of changed) {
+      if (cell.entry) {
+        const records = next.attendance[cell.date] ??= {};
+        records[cell.turma.id] = cell.entry;
       } else {
-        const records = next.attendance[row.date] ??= {};
-        if (row.entry) records[row.turma.id] = row.entry;
+        const records = next.attendance[cell.date];
+        if (!records) continue;
+        delete records[cell.turma.id];
+        if (!Object.keys(records).length) delete next.attendance[cell.date];
       }
     }
     if (await save(next, "Lançamentos de frequência salvos.")) {
@@ -80,40 +83,50 @@ export function AttendanceView({ diary, month, date, setDate, initialClass, init
   }
 
   return <>
-    <PageHeading title="Gerenciamento de frequência" description="Registre as faltas e acompanhe os resultados direto no diário."/>
+    <PageHeading title="Gerenciamento de frequência" description="Preencha as faltas por turma e dia letivo."/>
     {!classes.length || !dates.length ? <section className="surface empty-box"><ClipboardList size={33}/><h2>{classes.length ? "Este mês está sem dias de aula" : "Cadastre a primeira turma"}</h2><p>{classes.length ? "Marque um dia letivo no calendário para começar." : "Adicione o nome e a quantidade de alunos para lançar a frequência."}</p><button className="button primary" onClick={classes.length ? openCalendar : openClasses}>{classes.length ? "Abrir calendário" : "Abrir turmas"}</button></section> :
       <section className="surface table-card">
         <div className="work-control">
-          <div className="segmented" aria-label="Organizar lançamentos"><button className={mode === "date" ? "chosen" : ""} aria-pressed={mode === "date"} onClick={() => select(() => setMode("date"))}><CalendarDays size={16}/> Por dia</button><button className={mode === "class" ? "chosen" : ""} aria-pressed={mode === "class"} onClick={() => select(() => setMode("class"))}><UsersRound size={16}/> Por turma</button></div>
-          {mode === "date" ? <div className="day-picker">
-            <button type="button" className="icon-button" aria-label="Dia letivo anterior" disabled={!date || dates.indexOf(date) <= 0} onClick={() => select(() => setDate(dates[dates.indexOf(date!) - 1]))}><ChevronLeft size={19}/></button>
-            <select aria-label="Dia letivo" value={date} onChange={event => select(() => setDate(event.target.value))}>{dates.map(day => <option key={day} value={day}>{longDate(day)}</option>)}</select>
-            <button type="button" className="icon-button" aria-label="Próximo dia letivo" disabled={!date || dates.indexOf(date) >= dates.length - 1} onClick={() => select(() => setDate(dates[dates.indexOf(date!) + 1]))}><ChevronRight size={19}/></button>
-          </div> : <select aria-label="Turma" value={turma?.id} onChange={event => select(() => setCurrentClass(event.target.value))}>{classes.map(item => <option key={item.id} value={item.id}>Turma {item.name}</option>)}</select>}
+          <div className="segmented frequency-modes" aria-label="Organizar lançamentos">{modes.map(({ key, label, Icon }) => <button key={key} type="button" className={mode === key ? "chosen" : ""} aria-pressed={mode === key} onClick={() => setMode(key)}><Icon size={16}/> {label}</button>)}</div>
+          {mode === "date" && <div className="day-picker">
+            <button type="button" className="icon-button" aria-label="Dia letivo anterior" disabled={!date || dates.indexOf(date) <= 0} onClick={() => setDate(dates[dates.indexOf(date!) - 1])}><ChevronLeft size={19}/></button>
+            <select aria-label="Dia letivo" value={date} onChange={event => setDate(event.target.value)}>{dates.map(day => <option key={day} value={day}>{longDate(day)}</option>)}</select>
+            <button type="button" className="icon-button" aria-label="Próximo dia letivo" disabled={!date || dates.indexOf(date) >= dates.length - 1} onClick={() => setDate(dates[dates.indexOf(date!) + 1])}><ChevronRight size={19}/></button>
+          </div>}
+          {mode === "class" && <select aria-label="Turma" value={turma?.id} onChange={event => setCurrentClass(event.target.value)}>{classes.map(item => <option key={item.id} value={item.id}>Turma {item.name}</option>)}</select>}
         </div>
-        <div className="attendance-summary" aria-label="Resumo dos lançamentos" aria-live="polite">
-          <div><span>{mode === "class" ? "Presença média no mês" : "Presença no dia"}</span><strong>{percent(presence)}</strong></div>
+        <div className="attendance-summary" aria-label="Resumo dos lançamentos">
+          <div><span>{mode === "date" ? "Presença no dia" : "Presença média no mês"}</span><strong>{percent(mode === "class" ? stats.average : stats.rate)}</strong></div>
           <div><span>Total de faltas</span><strong>{stats.absences}</strong></div>
-          <div><span>{mode === "class" ? "Dias lançados" : "Turmas lançadas"}</span><strong>{filled} <small>de {rows.length}</small></strong></div>
+          <div><span>{mode === "grid" ? "Células preenchidas" : mode === "date" ? "Turmas lançadas" : "Dias lançados"}</span><strong>{stats.count} <small>de {visible.length}</small></strong></div>
         </div>
-        <div className="inline-note attendance-note"><Info size={18}/><span>Preencha a coluna <strong>Faltas</strong>. Digite <strong>0</strong> se todos compareceram. Campo em branco fica pendente.</span></div>
         <form onSubmit={submit}>
-          <div className="table-actions attendance-actions"><span>{changed.length ? "Alterações a salvar" : "Frequência atualizada"}</span><div>
-            <button className="button secondary" type="button" disabled={!pending || busy} onClick={() => update(Object.fromEntries(rows.filter(row => row.value === "").map(row => [row.key, "0"])))}>Zerar pendentes</button>
-            <button className="button primary" disabled={!changed.length || invalid || busy} type="submit"><Check size={17}/> {busy ? "Salvando…" : "Salvar frequência"}</button>
-          </div></div>
-          <div className="table-scroll"><table className="attendance-table"><thead><tr><th scope="col">{mode === "date" ? "Turma" : "Data"}</th><th scope="col">Alunos</th><th scope="col">Faltas</th><th scope="col">Presença</th></tr></thead>
-          <tbody>{rows.map(row => {
-            const rate = row.entry ? (row.entry[0] - row.entry[1]) / row.entry[0] : null;
-            return <tr key={row.key}><th scope="row">{row.label}</th><td>{row.total}</td><td><input type="number" inputMode="numeric" min="0" max={row.total} step="1" placeholder="—" aria-label={`Faltas · ${row.label}`} aria-invalid={row.value !== "" && !row.entry} value={row.value} onChange={event => update({ [row.key]: event.target.value })}/></td><td>{rate === null ? row.value === "" ? <span className="badge">Pendente</span> : <span className="badge low">Valor inválido</span> : <span className={`badge ${band(rate)}`}>{percent(rate)}</span>}</td></tr>;
-          })}</tbody></table></div>
+          <div className="table-actions attendance-actions">
+            <span role="status">{invalid ? "Revise os valores em vermelho" : changed.length ? `${changed.length} ${changed.length === 1 ? "alteração a salvar" : "alterações a salvar"}` : "Sem alterações a salvar"}</span>
+            <div>
+              {mode !== "grid" && <button className="button secondary" type="button" disabled={!pending.length || busy} onClick={() => update(Object.fromEntries(pending.map(cell => [cell.key, "0"])))}>Zerar pendentes</button>}
+              <button className="button primary" disabled={!changed.length || invalid || busy} type="submit"><Check size={17}/> {busy ? "Salvando…" : "Salvar frequência"}</button>
+            </div>
+          </div>
+          {mode === "grid" ? <>
+            <p className="grid-instructions" id="grid-instructions"><span>Digite <strong>0</strong> se todos compareceram. Célula vazia fica pendente.</span><span className="grid-keyboard">Use as setas para navegar e cole um bloco do Excel a partir da célula selecionada.</span></p>
+            <AttendanceGrid cells={cells} classes={classes} dates={dates} month={month} update={update} busy={busy}/>
+          </> : <>
+            <div className="inline-note attendance-note"><Info size={18}/><span>Digite <strong>0</strong> se todos compareceram. Campo em branco fica pendente.</span></div>
+            <div className="table-scroll"><table className="attendance-table"><thead><tr><th scope="col">{mode === "date" ? "Turma" : "Data"}</th><th scope="col">Alunos</th><th scope="col">Faltas</th><th scope="col">Presença</th></tr></thead>
+            <tbody>{visible.map(cell => {
+              const rate = cell.entry ? (cell.entry[0] - cell.entry[1]) / cell.entry[0] : null;
+              const label = mode === "date" ? cell.turma.name : longDate(cell.date);
+              return <tr key={cell.key}><th scope="row">{label}</th><td>{cell.total}</td><td><input type="number" inputMode="numeric" min="0" max={cell.total} step="1" placeholder="—" aria-label={`Faltas · ${label}`} aria-invalid={cell.value !== "" && !cell.entry} readOnly={busy} value={cell.value} onChange={event => update({ [cell.key]: event.target.value })}/></td><td>{rate === null ? cell.value === "" ? <span className="badge">Pendente</span> : <span className="badge low">Valor inválido</span> : <span className={`badge ${band(rate)}`}>{percent(rate)}</span>}</td></tr>;
+            })}</tbody></table></div>
+          </>}
         </form>
       </section>}
     {weeks.length > 0 && classes.length > 0 && <section className="surface table-card attendance-weeks">
       <div className="card-head"><div><h2>Resumo semanal</h2><p>Totais da turma {turma?.name} no mês selecionado.</p></div></div>
       <div className="table-scroll"><table><thead><tr><th scope="col">Semana</th><th scope="col">Presença média</th><th scope="col">Faltas</th><th scope="col">Dias lançados</th></tr></thead>
       <tbody>{weeks.map(days => {
-        const week = summarize(rows.flatMap(row => row.entry && days.includes(row.date) ? [row.entry] : []));
+        const week = summarize(visible.flatMap(cell => cell.entry && days.includes(cell.date) ? [cell.entry] : []));
         return <tr key={days[0]}><th scope="row">{weekLabel(days)}</th><td>{percent(week.average)}</td><td>{week.count ? week.absences : "—"}</td><td>{week.count} de {days.length}</td></tr>;
       })}</tbody></table></div>
     </section>}

@@ -277,3 +277,31 @@ input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:var(--primary
 .attendance-table input[aria-invalid=true]{border-color:#d15166}
 .attendance-weeks{margin-top:15px}
 @media(max-width:465px){.attendance-summary{padding:10px 10px 0;gap:5px}.attendance-summary>div{padding:7px}.attendance-summary span,.attendance-summary small{font-size:.73rem}}
+
+.grid-instructions{display:flex;flex-wrap:wrap;gap:5px 16px;padding:9px 18px;color:var(--muted);font-size:.82rem;line-height:1.45}
+.grid-error{margin:0 18px 8px}
+.frequency-grid-scroll{overflow:auto;max-height:min(60vh,620px);scroll-padding:51px 0 2px 106px;border-top:1px solid #dce0ec}
+.frequency-grid{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
+.frequency-grid th,.frequency-grid td{padding:0;border:0;border-inline-end:1px solid #e0e3ee;border-block-end:1px solid #e0e3ee}
+.frequency-grid thead th{position:sticky;top:0;z-index:2;min-width:45px;height:47px;padding:4px 3px;background:#f0f2fa;color:#303952;vertical-align:middle}
+.frequency-grid th small{display:block;font-size:.72rem;font-weight:650;color:var(--muted);line-height:1.25}
+.frequency-grid .grid-class-heading{position:sticky;left:0;z-index:1;width:105px;min-width:105px;max-width:105px;padding:5px 9px;background:#f7f8fc;text-align:left;box-shadow:1px 0 #dce0ec}
+.frequency-grid .grid-class-heading strong{overflow:hidden;text-overflow:ellipsis;display:block}
+.frequency-grid thead .grid-class-heading{z-index:3;background:#f0f2fa}
+.frequency-grid .grid-cell{position:relative;height:40px;background:#fff}
+.frequency-grid .grid-cell:hover{background:#f5f5ff}
+.frequency-grid .grid-cell.is-edited{background:#f0edff}
+.frequency-grid .grid-cell input{display:block;width:100%;min-width:44px;min-height:38px;margin:0;padding:3px;text-align:center;border:0;border-radius:0;background:transparent;color:var(--ink);font-weight:700}
+.frequency-grid .grid-cell input:focus{background:#fff;outline:2px solid var(--primary);outline-offset:-2px}
+.frequency-grid .grid-cell input[aria-invalid=true]{background:#fff1f3;color:#a0213d;box-shadow:inset 0 -2px #cf4661}
+.frequency-grid .week-start{border-inline-start:2px solid #ccd2e4}
+.frequency-grid .grid-total{min-width:75px;padding:3px 9px;background:#f9f9fd}
+.frequency-grid thead .grid-total{background:#f0f2fa}
+.frequency-grid caption.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:465px){
+  .frequency-modes{width:100%}.frequency-modes button{flex:1;justify-content:center;font-size:.74rem;padding-inline:5px;gap:4px}
+  .grid-instructions{padding:8px 10px}.grid-keyboard{display:none}
+  .frequency-grid-scroll{scroll-padding-left:82px}
+  .frequency-grid .grid-class-heading{width:81px;min-width:81px;max-width:81px}
+  .frequency-grid .grid-cell input{min-height:43px}
+}
