@@ -248,3 +248,23 @@ input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:var(--primary
   .export-panel{flex-wrap:wrap;padding:12px}.export-buttons{width:100%}.modal-inner{padding:15px}.modal-actions .button{padding-inline:8px}.class-options{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.login-page{min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at top,#e6e5ff 0,transparent 65%),var(--bg)}
+.login-panel{width:min(100%,410px);padding:30px;background:#fff;border:1px solid var(--border);border-radius:19px;box-shadow:0 14px 45px #25265313}
+.login-panel .brand-logo{width:48px;height:48px;margin-bottom:14px}
+.login-panel h1{font-size:2rem;letter-spacing:-.05em}
+.login-panel>p{color:var(--muted);margin:6px 0 20px;line-height:1.45}
+.login-form{display:grid;gap:12px}
+.login-form label:not(.check-label){display:grid;gap:5px;font-size:.9rem;font-weight:800;color:#303954}
+.login-form .check-label{margin:3px 0}
+.login-form input:not([type=checkbox]){width:100%}
+.login-panel .button.plain{margin-top:-6px}
+.annual-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.annual-breakdown{margin-top:15px}
+.annual-rate{display:flex;align-items:center;gap:10px;min-width:110px}
+.annual-rate .leader-track{width:min(13vw,140px);min-width:38px;height:7px}
+.annual-rate strong{font-variant-numeric:tabular-nums}
+.year-select{display:flex;align-items:center;gap:8px;font-size:.89rem;font-weight:800}
+.month-link{border:0;background:transparent;color:var(--primary-dark);font:inherit;padding:3px 0;text-decoration:underline;text-underline-offset:3px}
+.calendar-day.vacation,.event-date.vacation,.calendar-legend i.vacation{background:#efebff;color:#5041a0}
+@media(max-width:465px){.login-panel{padding:22px}.annual-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.annual-metrics .metric:last-child{grid-column:1/-1}}

@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 const month = z.string().regex(/^(20\d\d|2100)-(0[1-9]|1[0-2])$/);
 const date = z.string().date();
 const id = z.string().regex(/^[\p{L}\d-]{1,40}$/u);
+const calendarKind = z.enum(["school", "holiday", "break", "vacation", "weekend"]);
 const size = z.number().int().min(1).max(999);
 const attendance = z.tuple([size, z.number().int().min(0).max(999)]).refine(([total, absent]) => absent <= total);
 const payload = z.object({
@@ -22,7 +23,9 @@ const payload = z.object({
       archive: month.optional(),
     })).max(500),
     calendar: z.record(date, z.object({
-      kind: z.enum(["school", "holiday", "break", "weekend"]),
+      kind: calendarKind,
+      source: z.literal("month-end").optional(),
+      previous: z.object({ kind: calendarKind, label: z.string().max(100) }).optional(),
       label: z.string().max(100),
     })),
     attendance: z.record(date, z.record(id, attendance)),
@@ -43,7 +46,7 @@ const payload = z.object({
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function GET() {
-  if (!await hasSession()) return reply({ error: "Informe o código de acesso para abrir seus dados." }, 401);
+  if (!await hasSession()) return reply({ error: "Entre com seu usuário e sua senha para abrir o diário." }, 401);
   try {
     const snapshot = await loadDiary();
     return reply(snapshot ? { data: snapshot.data, revision: snapshot.revision } : { data: newDiary(), revision: 0 });
@@ -63,7 +66,7 @@ export async function PUT(request: Request) {
   if (!result.success) return reply({ error: "Confira as turmas, datas e totais antes de salvar." }, 400);
   const { revision, data } = result.data;
   try {
-    if (!await saveDiary(revision, data)) return reply({ error: "Outra aba alterou os registros. Reabra o espaço de trabalho para carregar a versão atual." }, 409);
+    if (!await saveDiary(revision, data)) return reply({ error: "O diário foi atualizado por outra sessão. Confira os dados mais recentes antes de salvar." }, 409);
     return reply({ revision: revision + 1 });
   } catch {
     return reply({ error: "Não foi possível salvar. Tente novamente." }, 503);

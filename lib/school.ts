@@ -6,8 +6,8 @@ export type SchoolClass = {
   archive?: string;
 };
 
-export type CalendarKind = "school" | "holiday" | "break" | "weekend";
-export type CalendarChange = { kind: CalendarKind; label: string };
+export type CalendarKind = "school" | "holiday" | "break" | "vacation" | "weekend";
+export type CalendarChange = { kind: CalendarKind; label: string; source?: "month-end"; previous?: { kind: CalendarKind; label: string } };
 export type Attendance = [students: number, absent: number];
 export type SavedReport = { id: string; name: string; month: string; classes: string[]; format: "xls" | "xlsx" };
 export type Diary = {
@@ -20,7 +20,7 @@ export type Diary = {
 export const FIRST_MONTH = "2026-11";
 export const months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 export const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-export const kinds: Record<CalendarKind, string> = { school: "Dia letivo", holiday: "Feriado", break: "Recesso / sem aula", weekend: "Fim de semana" };
+export const kinds: Record<CalendarKind, string> = { school: "Dia letivo", holiday: "Feriado", break: "Recesso / sem aula", vacation: "Férias", weekend: "Fim de semana" };
 export const monthName = (month: string) => `${months[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
 export const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 export const parseDate = (date: string) => new Date(`${date}T12:00:00Z`);
@@ -71,6 +71,25 @@ export function defaultDay(date: string): CalendarChange {
 
 export const calendarDay = (diary: Diary, date: string) => diary.calendar[date] ?? defaultDay(date);
 export const schoolDates = (diary: Diary, month: string) => monthDates(month).filter(date => calendarDay(diary, date).kind === "school");
+
+export function closeSchoolMonth(diary: Diary, lastSchoolDay: string) {
+  const calendar = { ...diary.calendar };
+  const month = lastSchoolDay.slice(0, 7);
+  for (const date of monthDates(month)) {
+    const existing = calendar[date];
+    if (existing?.source === "month-end") {
+      if (existing.previous) calendar[date] = existing.previous;
+      else delete calendar[date];
+    }
+    const previous = calendar[date];
+    const effective = previous ?? defaultDay(date);
+    if (date > lastSchoolDay && effective.kind !== "holiday" && effective.kind !== "vacation") {
+      calendar[date] = { kind: "vacation", label: "Férias", source: "month-end",
+        ...(previous ? { previous: { kind: previous.kind, label: previous.label } } : {}) };
+    }
+  }
+  return { ...diary, calendar };
+}
 
 const baseline = [["6A",31],["6B",32],["7A",29],["7B",29],["8A",23],["8B",26],["9A",29],["9B",29],["1A",27],["2A",22],["3A",13]] as const;
 export function newDiary(demo = false): Diary {

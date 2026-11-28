@@ -4,7 +4,7 @@ import { Activity, CalendarDays, Check, ClipboardList, Clock3, GraduationCap, Li
 import { useState } from "react";
 import { activeClasses, band, classSize, classStats, dateAdd, monthName, percent, schoolDates, schoolStats, shortDate, weekday, type Diary } from "../lib/school";
 
-export function Dashboard({ month, diary, openAttendance, openClasses, openCalendar }: { month: string; diary: Diary; openAttendance: () => void; openClasses: () => void; openCalendar: () => void }) {
+export function Dashboard({ month, diary, openAttendance, openClasses, openCalendar, openAnnual }: { month: string; diary: Diary; openAttendance: () => void; openClasses: () => void; openCalendar: () => void; openAnnual: () => void }) {
   const classes = activeClasses(diary, month);
   const days = schoolDates(diary, month);
   const stats = schoolStats(diary, classes, days);
@@ -41,7 +41,7 @@ export function Dashboard({ month, diary, openAttendance, openClasses, openCalen
       </div>
     </section>
 
-    <div className="section-heading"><div><h2>Resumo do mês</h2><p>Indicadores de {monthName(month).toLowerCase()}</p></div></div>
+    <div className="section-heading"><div><h2>Resumo do mês</h2><p>Indicadores de {monthName(month).toLowerCase()}</p></div><button className="button secondary compact" onClick={openAnnual}>Ver ano</button></div>
     <section className="metrics" aria-label="Indicadores do mês">
       {metrics.map(([label, value, description, Icon, color]) => <article className="metric surface" key={label}>
         <div className="metric-head"><span className={`metric-icon ${color}`}><Icon size={19}/></span><h3>{label}</h3></div>

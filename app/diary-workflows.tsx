@@ -2,7 +2,7 @@
 
 import { CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Download, FileSpreadsheet, FolderOpen, GraduationCap, Info, Pencil, Plus, Search, Trash2, Upload, UsersRound } from "lucide-react";
 import { useState, type FormEvent, type RefObject } from "react";
-import { activeClasses, band, calendarDay, classSize, dateAdd, defaultDay, kinds, monthDates, monthName, moveMonth, percent, schoolDates, shortDate, weekday, weekdays, type CalendarKind, type Diary, type SavedReport } from "../lib/school";
+import { activeClasses, band, calendarDay, classSize, closeSchoolMonth, dateAdd, defaultDay, kinds, monthDates, monthName, moveMonth, percent, schoolDates, shortDate, weekday, weekdays, type CalendarKind, type Diary, type SavedReport } from "../lib/school";
 import { excelLibrary, importToDiary, parseWorkbook, type Imported } from "../lib/workbook";
 import { Modal, type SaveDiary } from "./diary-app";
 
@@ -101,14 +101,25 @@ export function PageHeading({ title, description, children }: { title: string; d
   return <div className="page-heading"><div><h1>{title}</h1><p>{description}</p></div>{children && <div className="page-actions">{children}</div>}</div>;
 }
 
-export function CalendarView({ diary, month, pickDay, openAttendance }: { diary: Diary; month: string; pickDay: (date: string) => void; openAttendance: (date: string) => void }) {
+export function CalendarView({ diary, month, pickDay, openAttendance, openClosing }: { diary: Diary; month: string; pickDay: (date: string) => void; openAttendance: (date: string) => void; openClosing: () => void }) {
   const dates = monthDates(month);
   const school = schoolDates(diary, month);
-  const events = dates.filter(date => { const { kind, label } = calendarDay(diary, date); return kind === "holiday" || kind === "break" || (kind === "school" && (label || defaultDay(date).kind !== "school")); });
+  const events: { date: string; end: string }[] = [];
+  for (const date of dates) {
+    const { kind, label } = calendarDay(diary, date);
+    if (kind === "vacation") {
+      const previous = events.at(-1);
+      if (previous && dateAdd(previous.end, 1) === date) {
+        const event = calendarDay(diary, previous.date);
+        if (event.kind === kind && event.label === label) { previous.end = date; continue; }
+      }
+    }
+    if (kind === "holiday" || kind === "break" || kind === "vacation" || (kind === "school" && (label || defaultDay(date).kind !== "school"))) events.push({ date, end: date });
+  }
   const offset = weekday(dates[0]);
   const tail = (7 - (offset + dates.length) % 7) % 7;
   return <>
-    <PageHeading title="Calendário letivo" description="Toque em um dia para marcar feriado, recesso ou reposição."><button className="button primary" onClick={() => pickDay(`${month}-01`)}><Plus size={18}/> Alterar datas</button></PageHeading>
+    <PageHeading title="Calendário letivo" description="Toque em um dia para marcar feriado, recesso, férias ou reposição."><button className="button secondary" onClick={() => pickDay(`${month}-01`)}><Plus size={18}/> Alterar datas</button><button className="button primary" onClick={openClosing}><CalendarDays size={18}/> Definir último dia de aula</button></PageHeading>
     <div className="calendar-layout">
       <section className="surface calendar-card">
         <div className="card-head"><div><h2>{monthName(month)}</h2><p>{school.length} dias letivos previstos</p></div><span className="card-icon"><CalendarDays size={21}/></span></div>
@@ -120,7 +131,7 @@ export function CalendarView({ diary, month, pickDay, openAttendance }: { diary:
             const count = Object.keys(diary.attendance[date] ?? {}).length;
             return <button className={`calendar-day ${entry.kind}`} type="button" key={date} onClick={() => pickDay(date)} aria-label={`${longDate(date)} · ${entry.label || kinds[entry.kind]}`}>
               <strong>{date.slice(8)}</strong>
-              <span>{entry.label || (entry.kind === "break" || entry.kind === "holiday" ? kinds[entry.kind] : "")}</span>
+              <span>{entry.label || (entry.kind === "break" || entry.kind === "holiday" || entry.kind === "vacation" ? kinds[entry.kind] : "")}</span>
               {entry.kind === "school" && count > 0 && <small>{count} lanç.</small>}
             </button>;
           })}
@@ -130,17 +141,40 @@ export function CalendarView({ diary, month, pickDay, openAttendance }: { diary:
       </section>
       <div className="calendar-side">
         <section className="surface calendar-events">
-          <div className="card-head"><div><h2>Datas especiais</h2><p>Feriados, recessos e reposições.</p></div></div>
-          {events.length ? <ul className="events-list">{events.map(date => {
+          <div className="card-head"><div><h2>Datas especiais</h2><p>Feriados, recessos, férias e reposições.</p></div></div>
+          {events.length ? <ul className="events-list">{events.map(({ date, end }) => {
             const value = calendarDay(diary, date);
-            return <li key={date}><button onClick={() => pickDay(date)}><span className={`event-date ${value.kind}`}>{shortDate(date)}</span><span><strong>{value.label || kinds[value.kind]}</strong><small>{kinds[value.kind]}</small></span><Pencil size={15}/></button></li>;
+            return <li key={date}><button onClick={() => pickDay(date)}><span className={`event-date ${value.kind}`}>{date === end ? shortDate(date) : `${shortDate(date)}–${shortDate(end)}`}</span><span><strong>{value.label || kinds[value.kind]}</strong><small>{kinds[value.kind]}</small></span><Pencil size={15}/></button></li>;
           })}</ul> : <p className="calendar-empty">Sem datas especiais no período.</p>}
           {school.length > 0 && <button className="button secondary full" onClick={() => openAttendance(school[0])}><ClipboardList size={17}/> Abrir frequência</button>}
         </section>
-        <div className="inline-note"><Info size={18}/><div>O calendário inicial usa dias de semana e feriados de referência de Ponta Grossa. Ajuste recessos e reposições da sua escola. <a href={holidaySource} target="_blank" rel="noreferrer">Ver referência de 2026</a></div></div>
+        <div className="inline-note"><Info size={18}/><div>O calendário inicial usa dias de semana e feriados de referência de Ponta Grossa. Ajuste as férias, os recessos e as reposições da sua escola. <a href={holidaySource} target="_blank" rel="noreferrer">Ver referência de 2026</a></div></div>
       </div>
     </div>
   </>;
+}
+
+export function SchoolMonthClosing({ diary, month, close, done, save, busy }: { diary: Diary; month: string; close: () => void; done: () => void; save: SaveDiary; busy: boolean }) {
+  const dates = monthDates(month);
+  const last = dates.at(-1)!;
+  const [date, setDate] = useState(schoolDates(diary, month).at(-1) ?? dates[0]);
+  const updated = date >= dates[0] && date <= last ? closeSchoolMonth(diary, date) : null;
+  const vacationDays = updated ? dates.filter(day => day > date && calendarDay(updated, day).kind === "vacation").length : 0;
+  const affected = updated ? dates.reduce((total, day) => total + (calendarDay(diary, day).kind === "school" && calendarDay(updated, day).kind !== "school" ? Object.keys(diary.attendance[day] ?? {}).length : 0), 0) : 0;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (updated && await save(updated, "Fim das aulas atualizado no calendário.")) done();
+  }
+
+  return <Modal title="Definir último dia de aula" description={`Escolha a data final das aulas em ${monthName(month).toLowerCase()}. Os dias seguintes do mês serão marcados como férias, com os feriados mantidos.`} close={close}>
+    <form onSubmit={submit}>
+      <label>Último dia de aula<input type="date" required min={dates[0]} max={last} value={date} onChange={event => setDate(event.target.value)}/></label>
+      {updated && <p className="body-copy">{vacationDays > 0 ? `${vacationDays} dias de férias até ${shortDate(last)}.` : "Nenhum dia de férias após a data selecionada."}</p>}
+      {affected > 0 && <div className="inline-note"><Info size={17}/><span>{affected} lançamentos serão preservados e sairão dos cálculos enquanto as datas estiverem sem aula.</span></div>}
+      <div className="modal-actions"><button type="button" className="button secondary" onClick={close}>Cancelar</button><button type="submit" className="button primary" disabled={busy || !updated}>Salvar calendário</button></div>
+    </form>
+  </Modal>;
 }
 
 export function AttendanceCalendarEditor({ diary, date, close, done, save, busy }: { diary: Diary; date: string; close: () => void; done: () => void; save: SaveDiary; busy: boolean }) {
